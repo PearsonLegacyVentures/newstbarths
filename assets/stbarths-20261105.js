@@ -10,7 +10,9 @@ document.querySelectorAll(".pay-card").forEach(card=>card.addEventListener("clic
 const PRICE_LIST={swedish:{60:207,90:299},deep:{60:207,90:299},couples:{60:414,90:598},sports:{60:207,90:299}};
 const SETTING_SERVICES=new Set(["villa","hotel","mobile"]);
 const input=name=>form?.elements.namedItem(name);
-const euro=amount=>new Intl.NumberFormat("en-IE",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(amount);
+/* Prices are US dollars (as in Setmore). Euro amounts are approximate: ECB reference rate 18 Dec 2026, EUR 1 = USD 1.0704. */
+const USD_PER_EUR=1.0704
+const euro=amount=>"US$"+Number(amount).toLocaleString("en-US")+" (≈ €"+Math.round(amount/USD_PER_EUR).toLocaleString("en-IE")+")";
 function stBarthsClock(instant){
   const p=new Intl.DateTimeFormat("en-GB",{timeZone:"America/St_Barthelemy",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(instant);
   const get=name=>p.find(part=>part.type===name)?.value;
@@ -28,7 +30,7 @@ function chosenOrder(){
   const duration=Number(input("duration")?.value||60);
   const quantity=Number(input("quantity")?.value||1);
   const unit=PRICE_LIST[treatment]?.[duration];
-  return {service,treatment,duration,quantity,totalEur:unit==null?null:unit*quantity};
+  return {service,treatment,duration,quantity,totalUsd:unit==null?null:unit*quantity};
 }
 function validateTime(date,time){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date||"")||!/^\d{2}:\d{2}$/.test(time||""))return "Please choose an appointment date and time.";
@@ -53,9 +55,9 @@ function syncOrder(){
   const quantityLabel=form.querySelector(".booking-quantity-field label");
   if(quantityLabel)quantityLabel.textContent=order.treatment==="couples"?"Number of couples":"Number of guests";
   const totalEl=form.querySelector("#bookingOrderTotal");
-  if(totalEl)totalEl.textContent=!order.service?"Choose a service":order.totalEur===null?"Custom quote required":euro(order.totalEur);
+  if(totalEl)totalEl.textContent=!order.service?"Choose a service":order.totalUsd===null?"Custom quote required":euro(order.totalUsd);
   const detailsEl=form.querySelector("#bookingOrderDetails");
-  if(detailsEl)detailsEl.textContent=(serviceNames[order.service]||order.service)+(SETTING_SERVICES.has(order.service)?" — "+(serviceNames[order.treatment]||order.treatment):"")+" · "+order.duration+" minutes · "+order.quantity+" "+(order.treatment==="couples"?"couple(s)":"guest(s)")+(order.totalEur===null?" · Price confirmed before payment":"");
+  if(detailsEl)detailsEl.textContent=(serviceNames[order.service]||order.service)+(SETTING_SERVICES.has(order.service)?" — "+(serviceNames[order.treatment]||order.treatment):"")+" · "+order.duration+" minutes · "+order.quantity+" "+(order.treatment==="couples"?"couple(s)":"guest(s)")+(order.totalUsd===null?" · Price confirmed before payment":"");
   const cutoff=earliestTime(order.duration),dateField=input("date"),timeField=input("time");
   if(dateField)dateField.min=cutoff.date;
   if(timeField){timeField.min=dateField?.value===cutoff.date&&cutoff.time>"10:00"?cutoff.time:"10:00";timeField.max=order.duration===90?"16:30":"17:00";}
@@ -83,7 +85,7 @@ function enhanceBooking(){
   const total=document.createElement("div");
   total.className="field full booking-price-summary";
   total.setAttribute("aria-live","polite");
-  total.innerHTML='<div class="booking-price-line"><span>Your order total</span><strong id="bookingOrderTotal">€207</strong></div><small id="bookingOrderDetails">Swedish Massage · 60 minutes · 1 guest</small><small>No payment is taken when you submit a request. All prices in EUR.</small>';
+  total.innerHTML='<div class="booking-price-line"><span>Your order total</span><strong id="bookingOrderTotal">US$207 (≈ €193)</strong></div><small id="bookingOrderDetails">Swedish Massage · 60 minutes · 1 guest</small><small>No payment is taken when you submit a request. Prices in US dollars; euro amounts are approximate (ECB rate, 18 Dec 2026).</small>';
   paymentField.before(total);
   const error=document.createElement("div");
   error.className="booking-validation-error";
@@ -121,11 +123,11 @@ function showSuccess(payload,result,order){
   successRow(list,"Date",payload.date);
   successRow(list,"Time (St. Barths)",payload.time);
   successRow(list,"Location",payload.location);
-  successRow(list,"Order total",typeof result.totalEur==="number"?euro(result.totalEur):"Custom quote required");
+  successRow(list,"Order total",typeof result.totalUsd==="number"?euro(result.totalUsd):"Custom quote required");
   successRow(list,"Payment",payload.payment==="pay"?"Pay online after confirmation":"Pay in person");
   summary.append(list);
   const note=document.createElement("p");note.className="booking-success-note";
-  note.textContent=result.totalEur===null?"We will confirm your custom quote before payment.":"No payment has been taken. We will confirm your appointment before collecting payment.";
+  note.textContent=result.totalUsd==null?"We will confirm your custom quote before payment.":"No payment has been taken. We will confirm your appointment before collecting payment.";
   summary.append(note);
   const close=document.createElement("button");close.className="btn btn-dark";close.dataset.close="true";close.textContent="Close";summary.append(close);
   form.hidden=true;form.after(summary);
